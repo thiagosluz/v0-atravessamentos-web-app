@@ -2,6 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin"
 import { revalidatePath } from "next/cache"
+import { validateImageFile, buildStoragePath } from "@/lib/server/uploads"
 import { ensureAdmin } from "@/lib/utils/auth-guard"
 import { siteSettingsSchema } from "@/lib/validations"
 
@@ -116,18 +117,20 @@ export async function uploadSiteImage(formData: FormData) {
   try {
     await ensureAdmin()
     const supabase = createAdminClient()
-    const file = formData.get("image") as File
-    if (!file) return { error: "Nenhuma imagem fornecida" }
+    let image
+    try {
+      image = await validateImageFile(formData.get("image"))
+    } catch (validationError: any) {
+      return { error: validationError.message as string }
+    }
 
-    const fileExt = file.name.split(".").pop()
-    const fileName = `seo-${Date.now()}.${fileExt}`
-    const filePath = `settings/${fileName}`
+    const filePath = buildStoragePath("settings/", image.ext)
 
     const { error: uploadError } = await supabase.storage
       .from("site-assets")
-      .upload(filePath, file, {
-        contentType: "image/jpeg",
-        upsert: true
+      .upload(filePath, image.file, {
+        contentType: image.contentType,
+        upsert: false
       })
 
     if (uploadError) {

@@ -74,7 +74,7 @@ export function ProjectFormDialog({
         description: formData.get("description") as string,
         year: parseInt(formData.get("year") as string),
         status: status,
-        coverImage: initialData?.coverImage || null,
+        coverImage: result?.coverImage || initialData?.coverImage || null,
         updatedAt: new Date().toISOString(),
       }),
       successMessage: (optimistic) => ({
@@ -136,6 +136,31 @@ export function ProjectFormDialog({
                     disabled={pending}
                     className="h-10"
                   />
+                </div>
+
+                {/* Cover image */}
+                <div className="space-y-1.5">
+                  <label htmlFor="proj-cover" className="text-xs font-semibold uppercase tracking-widest text-foreground">
+                    Imagem de capa
+                  </label>
+                  {initialData?.coverImage && (
+                    <img
+                      src={initialData.coverImage}
+                      alt={`Capa atual de ${initialData.title}`}
+                      className="h-24 w-full rounded-md object-cover"
+                    />
+                  )}
+                  <Input
+                    id="proj-cover"
+                    name="coverImage"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                    disabled={pending}
+                    aria-describedby="proj-cover-hint"
+                  />
+                  <p id="proj-cover-hint" className="text-xs text-foreground/70">
+                    JPG, PNG, WebP, AVIF ou GIF, até 5 MB.{initialData?.coverImage ? " Envie um arquivo só se quiser trocar a capa atual." : ""}
+                  </p>
                 </div>
 
                 {/* Category */}

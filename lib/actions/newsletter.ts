@@ -5,6 +5,8 @@ import { z } from "zod"
 import { ratelimit } from "@/lib/redis"
 import { headers } from "next/headers"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { ensureAdmin } from "@/lib/utils/auth-guard"
+import { verifyUnsubscribeToken } from "@/lib/server/signing"
 import { type ActionResponse, type NewsletterSubscriber, type NewsletterBroadcast } from "@/types/admin"
 
 const resend = new Resend(process.env.RESEND_API_KEY || "re_placeholder")
@@ -59,30 +61,53 @@ export async function subscribeToNewsletter(formData: FormData): Promise<ActionR
   }
 }
 
-export async function unsubscribeFromNewsletter(email: string): Promise<ActionResponse> {
+async function removeContact(email: string): Promise<ActionResponse> {
   if (!audienceId) {
     return { success: false, error: "Configuração de audiência ausente." }
   }
 
+  const { error } = await resend.contacts.remove({
+    email: email,
+    audienceId: audienceId,
+  })
+
+  if (error) {
+    console.error("Erro ao remover contato do Resend:", error)
+    return { success: false, error: "Não foi possível processar o descadastramento." }
+  }
+
+  return { success: true }
+}
+
+/** Descadastro público: exige o token assinado enviado no link do e-mail. */
+export async function unsubscribeFromNewsletter(email: string, token: string): Promise<ActionResponse> {
   try {
-    if (!email || !email.includes("@")) {
-      return { success: false, error: "E-mail inválido." }
+    if (!email || !email.includes("@") || !token) {
+      return { success: false, error: "Link de descadastro inválido." }
     }
 
-    const { error } = await resend.contacts.remove({
-      email: email,
-      audienceId: audienceId,
-    })
-
-    if (error) {
-      console.error("Erro ao remover contato do Resend:", error)
-      return { success: false, error: "Não foi possível processar o descadastramento." }
+    if (!verifyUnsubscribeToken(email, token)) {
+      return { success: false, error: "Link de descadastro inválido ou expirado." }
     }
 
-    return { success: true }
+    return await removeContact(email)
   } catch (error: any) {
     console.error("Erro fatal no unsubscribe:", error)
     return { success: false, error: "Ocorreu um erro inesperado." }
+  }
+}
+
+/** Remoção feita pela equipe no painel. */
+export async function removeNewsletterSubscriber(email: string): Promise<ActionResponse> {
+  try {
+    await ensureAdmin()
+    if (!email || !email.includes("@")) {
+      return { success: false, error: "E-mail inválido." }
+    }
+    return await removeContact(email)
+  } catch (error: any) {
+    console.error("Erro ao remover assinante:", error)
+    return { success: false, error: error.message || "Ocorreu um erro inesperado." }
   }
 }
 
@@ -92,6 +117,7 @@ export async function getNewsletterSubscribers(): Promise<ActionResponse<Newslet
   }
 
   try {
+    await ensureAdmin()
     const { data, error } = await resend.contacts.list({
       audienceId: audienceId,
     })
@@ -104,7 +130,7 @@ export async function getNewsletterSubscribers(): Promise<ActionResponse<Newslet
     return { success: true, data: data?.data || [] }
   } catch (error: any) {
     console.error("Erro fatal ao buscar inscritos:", error)
-    return { success: false, error: "Ocorreu um erro inesperado." }
+    return { success: false, error: error?.message || "Ocorreu um erro inesperado." }
   }
 }
 
@@ -113,6 +139,7 @@ export async function getBroadcastHistory(
   limit: number = 5
 ): Promise<ActionResponse<{ broadcasts: NewsletterBroadcast[]; totalCount: number }>> {
   try {
+    await ensureAdmin()
     const supabase = createAdminClient()
     
     // 1. Obter a contagem total exata de registros

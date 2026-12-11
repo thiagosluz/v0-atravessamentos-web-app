@@ -8,6 +8,8 @@ import { galleryAssetSchema, galleryTagSchema } from "@/lib/validations"
 import { type ActionResponse, type GalleryAssetUpdateData } from "@/types/admin"
 import { headers } from "next/headers"
 import crypto from "crypto"
+import { sign, verifySignature } from "@/lib/server/signing"
+import { validateImageFile, buildStoragePath, type ValidatedImage } from "@/lib/server/uploads"
 
 // Helper: Gravação Assíncrona no Radar do Coletivo (Analytics)
 // Usamos "Fire and Forget" para não atrasar a resposta da API ao usuário final
@@ -30,15 +32,10 @@ function logAnalyticsEvent(eventType: "like" | "unlike" | "view", assetId: strin
 }
 
 // Helper para upload de imagem
-async function uploadToGallery(supabase: any, file: File) {
-  if (!file || file.size === 0) return null
-
-  const fileExt = file.name.split('.').pop()
-  const fileName = `gallery-${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt}`
-  
+async function uploadToGallery(supabase: any, image: ValidatedImage) {
   const { data, error } = await supabase.storage
     .from("site-assets")
-    .upload(`gallery/${fileName}`, file)
+    .upload(buildStoragePath("gallery/", image.ext), image.file, { contentType: image.contentType })
 
   if (error) {
     console.error("Erro no upload para galeria:", error)
@@ -151,9 +148,16 @@ export async function batchUploadGalleryImages(formData: FormData): Promise<Acti
     
     if (!files || files.length === 0) return { success: false, error: "Nenhuma imagem enviada." }
 
-    const results = []
+    // Valida todos os arquivos antes de enviar qualquer um
+    const images: ValidatedImage[] = []
     for (const file of files) {
-      const url = await uploadToGallery(supabase, file)
+      images.push(await validateImageFile(file))
+    }
+
+    const results = []
+    for (const image of images) {
+      const file = image.file
+      const url = await uploadToGallery(supabase, image)
       if (url) {
         const { data, error } = await supabase.from("gallery_assets").insert({
           image_url: url,
@@ -264,9 +268,7 @@ export async function likeGalleryAsset(id: string): Promise<ActionResponse & { u
     
     // Gerar token de segurança (HMAC) para permitir descurtir
     const timestamp = Date.now()
-    const secret = process.env.SUPABASE_JWT_SECRET || process.env.NEXTAUTH_SECRET || "atravessamentos-secret"
-    const dataToSign = `${id}:${timestamp}:${ip}`
-    const hmac = crypto.createHmac("sha256", secret).update(dataToSign).digest("hex")
+    const hmac = sign(`like:${id}:${timestamp}:${ip}`)
     const undoToken = `${timestamp}.${hmac}`
     
     return { success: true, count: newLikes, undoToken }
@@ -288,11 +290,8 @@ export async function unlikeGalleryAsset(id: string, undoToken: string): Promise
     if (!timestampStr || !hmac) throw new Error("Token inválido")
 
     const timestamp = parseInt(timestampStr, 10)
-    const secret = process.env.SUPABASE_JWT_SECRET || process.env.NEXTAUTH_SECRET || "atravessamentos-secret"
-    const dataToSign = `${id}:${timestamp}:${ip}`
-    const expectedHmac = crypto.createHmac("sha256", secret).update(dataToSign).digest("hex")
 
-    if (hmac !== expectedHmac) {
+    if (!verifySignature(`like:${id}:${timestamp}:${ip}`, hmac)) {
       throw new Error("Tentativa de fraude detectada: Assinatura inválida")
     }
 

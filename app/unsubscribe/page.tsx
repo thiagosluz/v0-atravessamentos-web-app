@@ -11,6 +11,7 @@ import Link from "next/link"
 function UnsubscribeContent() {
   const searchParams = useSearchParams()
   const email = searchParams.get("email")
+  const token = searchParams.get("token") || ""
   const { toast } = useToast()
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [isSuccess, setIsSuccess] = React.useState(false)
@@ -20,7 +21,7 @@ function UnsubscribeContent() {
 
     setIsSubmitting(true)
     try {
-      const result = await unsubscribeFromNewsletter(email)
+      const result = await unsubscribeFromNewsletter(email, token)
       if (result.success) {
         setIsSuccess(true)
         toast({

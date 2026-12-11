@@ -2,6 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin"
 import { revalidatePath } from "next/cache"
+import { ensureAdmin } from "@/lib/utils/auth-guard"
 
 export type CategoryType = "post" | "project" | "member"
 
@@ -35,6 +36,11 @@ export async function getCategories(type?: CategoryType) {
 }
 
 export async function upsertCategory(category: Partial<Category>) {
+  try {
+    await ensureAdmin()
+  } catch (error: any) {
+    return { error: error.message as string }
+  }
   const supabase = createAdminClient()
 
   if (!category.slug && category.name) {
@@ -74,6 +80,11 @@ export async function upsertCategory(category: Partial<Category>) {
 }
 
 export async function deleteCategory(id: string) {
+  try {
+    await ensureAdmin()
+  } catch (error: any) {
+    return { error: error.message as string }
+  }
   const supabase = createAdminClient()
 
   const { error } = await supabase.from("categories").delete().eq("id", id)

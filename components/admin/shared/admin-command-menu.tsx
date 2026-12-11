@@ -61,7 +61,7 @@ export function AdminCommandMenu({ setActive, onEditItem }: AdminCommandMenuProp
       setLoading(true)
       try {
         // Busca com isAdmin: true para incluir rascunhos
-        const data = await globalSearch(debouncedQuery, true)
+        const data = await globalSearch(debouncedQuery)
         setResults(data)
       } catch (error) {
         console.error("Erro na busca admin:", error)

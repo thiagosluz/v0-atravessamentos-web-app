@@ -2,8 +2,10 @@
 
 import { createAdminClient } from "@/lib/supabase/admin"
 import { type Member } from "@/lib/mock-data"
+import { ensureAdmin } from "@/lib/utils/auth-guard"
 
 export async function getMembers(page: number = 1, limit: number = 10) {
+  await ensureAdmin()
   const supabase = createAdminClient()
   const from = (page - 1) * limit
   const to = from + limit - 1
@@ -91,13 +93,15 @@ export async function getMemberById(id: string) {
     .from("blog_posts")
     .select("*")
     .eq("author", data.name)
-    .order("date", { ascending: false })
+    .eq("status", "Publicado")
+    .order("published_at", { ascending: false })
 
   // Busca os projetos onde o membro participou (usando contains com array)
   const { data: projectsData } = await supabase
     .from("projects")
     .select("*")
     .contains("member_ids", [id])
+    .eq("status", "Publicado")
     .order("year", { ascending: false })
 
   const member: Member = {

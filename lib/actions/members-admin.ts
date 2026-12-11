@@ -2,7 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin"
 import { revalidatePath } from "next/cache"
-import { v4 as uuidv4 } from "uuid"
+import { validateImageFile, buildStoragePath } from "@/lib/server/uploads"
 import { ensureAdmin } from "@/lib/utils/auth-guard"
 import { safeAction } from "@/lib/utils/safe-action"
 
@@ -10,17 +10,17 @@ import { safeAction } from "@/lib/utils/safe-action"
 async function uploadAvatar(file: File | null): Promise<string | null> {
   if (!file || file.size === 0) return null
 
+  const image = await validateImageFile(file)
   const supabase = createAdminClient()
-  const fileExt = file.name.split(".").pop()
-  const fileName = `${uuidv4()}.${fileExt}`
+  const fileName = buildStoragePath("", image.ext)
 
-  const { data, error } = await supabase.storage
+  const { error } = await supabase.storage
     .from("avatars")
-    .upload(fileName, file, { upsert: true })
+    .upload(fileName, image.file, { contentType: image.contentType, upsert: false })
 
   if (error) {
     console.error("Erro no upload do avatar:", error)
-    return null
+    throw new Error("Não foi possível enviar a foto. Tente novamente.")
   }
 
   // Gera a URL pública

@@ -1,6 +1,8 @@
 "use server"
 
 import { createAdminClient } from "@/lib/supabase/admin"
+import { isStaffSession } from "@/lib/utils/auth-guard"
+import { sanitizeSearchTerm } from "@/lib/utils/search-term"
 
 export type SearchResult = {
   id: string
@@ -11,11 +13,17 @@ export type SearchResult = {
   href: string
 }
 
-export async function globalSearch(query: string, isAdmin: boolean = false): Promise<SearchResult[]> {
-  if (!query || query.length < 2) return []
+/**
+ * Busca global. Rascunhos só aparecem quando a sessão atual é da equipe —
+ * isso é decidido no servidor, nunca por parâmetro vindo do cliente.
+ */
+export async function globalSearch(query: string): Promise<SearchResult[]> {
+  const term = sanitizeSearchTerm(query)
+  if (term.length < 2) return []
 
+  const isAdmin = await isStaffSession()
   const supabase = createAdminClient()
-  const q = `%${query}%`
+  const q = `%${term}%`
 
   // Preparar queries
   let projectsQuery = supabase

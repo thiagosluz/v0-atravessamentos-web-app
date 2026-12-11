@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
+import { isStaffUser } from "@/lib/utils/staff"
 
 export async function signIn(formData: FormData) {
   try {
@@ -10,10 +11,15 @@ export async function signIn(formData: FormData) {
 
     const supabase = await createClient()
 
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
 
     if (error) {
       return { error: "E-mail ou senha inválidos. Tente novamente." }
+    }
+
+    if (!isStaffUser(data.user)) {
+      await supabase.auth.signOut()
+      return { error: "Esta conta não tem permissão de acesso ao painel." }
     }
   } catch (err) {
     console.error("Auth error:", err)
@@ -33,6 +39,12 @@ export async function getSession() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   return user
+}
+
+/** Retorna o usuário apenas se ele fizer parte da equipe; caso contrário, null. */
+export async function getStaffSession() {
+  const user = await getSession()
+  return isStaffUser(user) ? user : null
 }
 
 export async function updateProfile(formData: FormData) {

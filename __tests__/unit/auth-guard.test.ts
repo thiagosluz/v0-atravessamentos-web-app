@@ -29,8 +29,8 @@ describe('Auth Guard - ensureAdmin', () => {
     })
   })
 
-  it('deve retornar o usuário quando autenticado com sucesso', async () => {
-    const mockUser = { id: 'user_123', email: 'admin@teste.com' }
+  it('deve retornar o usuário quando autenticado e com papel de admin', async () => {
+    const mockUser = { id: 'user_123', email: 'admin@teste.com', app_metadata: { role: 'admin' } }
     mockGetUser.mockResolvedValue({ data: { user: mockUser }, error: null })
 
     const user = await ensureAdmin()
@@ -49,5 +49,23 @@ describe('Auth Guard - ensureAdmin', () => {
     mockGetUser.mockResolvedValue({ data: { user: null }, error: { message: 'Auth session missing' } })
 
     await expect(ensureAdmin()).rejects.toThrow("Acesso negado: Autenticação necessária.")
+  })
+
+  it('deve aceitar usuário listado em ADMIN_EMAILS', async () => {
+    vi.stubEnv('ADMIN_EMAILS', 'outra@teste.com, Equipe@Teste.com')
+    const mockUser = { id: 'user_456', email: 'equipe@teste.com', app_metadata: {} }
+    mockGetUser.mockResolvedValue({ data: { user: mockUser }, error: null })
+
+    await expect(ensureAdmin()).resolves.toEqual(mockUser)
+    vi.unstubAllEnvs()
+  })
+
+  it('deve negar usuário autenticado que não é da equipe', async () => {
+    vi.stubEnv('ADMIN_EMAILS', '')
+    const mockUser = { id: 'user_789', email: 'qualquer@teste.com', app_metadata: {} }
+    mockGetUser.mockResolvedValue({ data: { user: mockUser }, error: null })
+
+    await expect(ensureAdmin()).rejects.toThrow("Acesso negado: Permissão insuficiente.")
+    vi.unstubAllEnvs()
   })
 })

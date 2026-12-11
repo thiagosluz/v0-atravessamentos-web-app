@@ -58,6 +58,14 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=sua-chave-anon
 SUPABASE_SERVICE_ROLE_KEY=sua-chave-service-role
 RESEND_API_KEY=re_sua_chave_resend
 RESEND_AUDIENCE_ID=seu_audience_id
+
+# Acesso ao painel: e-mails da equipe separados por vírgula
+# (alternativa: app_metadata.role = "admin", via scripts/grant-admin.ts)
+ADMIN_EMAILS=pessoa1@exemplo.com,pessoa2@exemplo.com
+
+# Segredo para assinar links de descadastro e tokens de curtida (obrigatório)
+# Gere com: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+APP_SIGNING_SECRET=uma-string-aleatoria-longa
 KV_REST_API_URL=sua_url_kv
 KV_REST_API_TOKEN=seu_token_kv
 NEXT_PUBLIC_SENTRY_DSN=seu_dsn_sentry  # Opcional local — injetado pela Vercel em prod

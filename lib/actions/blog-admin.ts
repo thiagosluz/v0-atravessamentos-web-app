@@ -6,22 +6,22 @@ import { type BlogPost } from "@/lib/mock-data"
 import { ensureAdmin } from "@/lib/utils/auth-guard"
 import { blogPostSchema } from "@/lib/validations"
 import { safeAction } from "@/lib/utils/safe-action"
-import { broadcastNews } from "./broadcast"
+import { validateImageFile, buildStoragePath } from "@/lib/server/uploads"
+import { sendNewsBroadcast } from "@/lib/server/send-broadcast"
 
 async function uploadImage(supabase: any, file: File, bucket: string) {
   if (!file || file.size === 0) return null
 
-  const fileExt = file.name.split('.').pop()
-  const fileName = `${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt}`
-  const filePath = `${fileName}`
+  const image = await validateImageFile(file)
+  const filePath = buildStoragePath("", image.ext)
 
   const { data, error } = await supabase.storage
     .from(bucket)
-    .upload(filePath, file)
+    .upload(filePath, image.file, { contentType: image.contentType })
 
   if (error) {
     console.error(`Erro no upload (${bucket}):`, error)
-    return null
+    throw new Error("Não foi possível enviar a imagem. Tente novamente.")
   }
 
   const { data: { publicUrl } } = supabase.storage
@@ -100,7 +100,7 @@ export async function createBlogPost(formData: FormData) {
 
       // Disparar Newsletter se estiver publicado
       if (validated.status === "Publicado") {
-        broadcastNews({
+        sendNewsBroadcast({
           title: validated.title,
           excerpt: validated.excerpt,
           category: validated.category,
@@ -176,7 +176,7 @@ export async function updateBlogPost(id: string, formData: FormData) {
 
       // Disparar Newsletter se estiver publicado e nunca enviado
       if (validated.status === "Publicado" && !updatedPost.newsletter_sent_at) {
-        broadcastNews({
+        sendNewsBroadcast({
           title: validated.title,
           excerpt: validated.excerpt,
           category: validated.category,
