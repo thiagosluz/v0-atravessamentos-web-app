@@ -94,13 +94,29 @@ export async function sendNewsBroadcast(props: BroadcastNewsProps): Promise<Acti
       return { success: true, count: 0, message: "Nenhum destinatário autorizado para o domínio de teste." }
     }
 
-    // Resend batch send
-    const { data: batchData, error: batchError } = await resend.batch.send(emails)
+    // O Resend aceita no máximo 100 e-mails por chamada de batch
+    const BATCH_LIMIT = 100
+    const batchIds: string[] = []
+    let sentCount = 0
 
-    if (batchError) {
-      console.error("Erro no disparo em lote:", batchError)
-      return { success: false, error: "Erro ao disparar e-mails em massa." }
+    for (let i = 0; i < emails.length; i += BATCH_LIMIT) {
+      const chunk = emails.slice(i, i + BATCH_LIMIT)
+      const { data: chunkData, error: batchError } = await resend.batch.send(chunk)
+
+      if (batchError) {
+        console.error("Erro no disparo em lote:", batchError)
+        if (sentCount === 0) {
+          return { success: false, error: "Erro ao disparar e-mails em massa." }
+        }
+        // Parte já foi entregue: registra o envio parcial para não reenviar a quem já recebeu
+        break
+      }
+
+      sentCount += chunk.length
+      const id = (chunkData as any)?.id ?? (chunkData as any)?.data?.[0]?.id
+      if (id) batchIds.push(id)
     }
+    const batchData = { id: batchIds.join(",") || undefined }
 
     // 3. Logar no Banco de Dados
     const supabase = createAdminClient()
@@ -109,18 +125,52 @@ export async function sendNewsBroadcast(props: BroadcastNewsProps): Promise<Acti
       excerpt: props.excerpt,
       category: props.category,
       slug: props.slug,
-      count: emails.length,
-      batch_id: (batchData as any)?.id,
-      status: 'sent'
+      count: sentCount,
+      batch_id: batchData.id,
+      status: sentCount === emails.length ? 'sent' : 'partial'
     })
 
     return { 
       success: true, 
-      count: emails.length,
-      batchId: (batchData as any)?.id 
+      count: sentCount,
+      batchId: batchData.id 
     }
   } catch (error: any) {
     console.error("Erro fatal no broadcast:", error)
     return { success: false, error: error.message || "Ocorreu um erro inesperado no disparo." }
+  }
+}
+
+/**
+ * Envia a newsletter de um post no máximo uma vez.
+ * Marca `newsletter_sent_at` de forma atômica ANTES de enviar (só um processo consegue a marca);
+ * se o envio falhar por completo, a marca é desfeita para permitir nova tentativa.
+ */
+export async function broadcastPostOnce(postId: string, props: BroadcastNewsProps): Promise<void> {
+  const supabase = createAdminClient()
+
+  const { data: claimed, error: claimError } = await supabase
+    .from("blog_posts")
+    .update({ newsletter_sent_at: new Date().toISOString() })
+    .eq("id", postId)
+    .eq("status", "Publicado")
+    .is("newsletter_sent_at", null)
+    .select("id")
+
+  if (claimError) {
+    console.error("Erro ao reservar envio da newsletter:", claimError)
+    return
+  }
+  if (!claimed?.length) return // já enviado (ou em envio) por outro processo
+
+  try {
+    const res = await sendNewsBroadcast(props)
+    if (!res.success) {
+      console.error("Falha no envio da newsletter:", res.error)
+      await supabase.from("blog_posts").update({ newsletter_sent_at: null }).eq("id", postId)
+    }
+  } catch (error) {
+    console.error("Erro inesperado no envio da newsletter:", error)
+    await supabase.from("blog_posts").update({ newsletter_sent_at: null }).eq("id", postId)
   }
 }

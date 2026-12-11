@@ -10,6 +10,17 @@ import { headers } from "next/headers"
 import crypto from "crypto"
 import { sign, verifySignature } from "@/lib/server/signing"
 import { validateImageFile, buildStoragePath, type ValidatedImage } from "@/lib/server/uploads"
+import { removeUnreferencedFiles } from "@/lib/server/storage"
+
+// Invalida o cache do acervo (lista completa e listas filtradas por tag)
+async function invalidateGalleryCache() {
+  try {
+    const keys = await redis.keys("gallery_assets_*")
+    if (keys.length) await redis.del(...keys)
+  } catch (err) {
+    console.warn("Redis cache invalidation error:", err)
+  }
+}
 
 // Helper: Gravação Assíncrona no Radar do Coletivo (Analytics)
 // Usamos "Fire and Forget" para não atrasar a resposta da API ao usuário final
@@ -131,7 +142,7 @@ export async function deleteGalleryTag(tagId: string, tagName: string): Promise<
 
     revalidatePath("/acervo")
     revalidatePath("/admin")
-    await redis.del("gallery_assets_all")
+    await invalidateGalleryCache()
     return { success: true }
   } catch (error: any) {
     return { success: false, error: error.message }
@@ -165,13 +176,18 @@ export async function batchUploadGalleryImages(formData: FormData): Promise<Acti
           title: file.name.split('.')[0]
         }).select("id").single()
         
-        if (!error) results.push(data.id)
+        if (!error) {
+          results.push(data.id)
+        } else {
+          console.error("Erro ao registrar imagem no acervo:", error)
+          await removeUnreferencedFiles(supabase, [url])
+        }
       }
     }
 
     revalidatePath("/acervo")
     revalidatePath("/admin")
-    await redis.del("gallery_assets_all")
+    await invalidateGalleryCache()
     return { success: true, count: results.length }
   } catch (error: any) {
     return { success: false, error: error.message }
@@ -199,7 +215,7 @@ export async function updateGalleryAsset(id: string, data: GalleryAssetUpdateDat
     if (error) throw error
     revalidatePath("/acervo")
     revalidatePath("/admin")
-    await redis.del("gallery_assets_all")
+    await invalidateGalleryCache()
     return { success: true }
   } catch (error: any) {
     return { success: false, error: error.message }
@@ -211,13 +227,36 @@ export async function deleteGalleryAsset(id: string): Promise<ActionResponse> {
   try {
     await ensureAdmin()
     const supabase = createAdminClient()
-    
+
+    const { data: asset } = await supabase
+      .from("gallery_assets")
+      .select("image_url")
+      .eq("id", id)
+      .single()
+
     const { error } = await supabase.from("gallery_assets").delete().eq("id", id)
     if (error) throw error
+
+    // Retira a obra das exposições que a incluíam (asset_ids é um array sem chave estrangeira)
+    const { data: exhibitions } = await supabase
+      .from("exhibitions")
+      .select("id, slug, asset_ids")
+      .contains("asset_ids", [id])
+
+    for (const exhibition of exhibitions ?? []) {
+      await supabase
+        .from("exhibitions")
+        .update({ asset_ids: (exhibition.asset_ids as string[]).filter((assetId) => assetId !== id) })
+        .eq("id", exhibition.id)
+      revalidatePath(`/exposicoes/${exhibition.slug}`)
+    }
+
+    // Remove o arquivo, a menos que ainda seja usado (ex.: como capa de uma exposição)
+    await removeUnreferencedFiles(supabase, [asset?.image_url])
     
     revalidatePath("/acervo")
     revalidatePath("/admin")
-    await redis.del("gallery_assets_all")
+    await invalidateGalleryCache()
     return { success: true }
   } catch (error: any) {
     return { success: false, error: error.message }
@@ -261,7 +300,7 @@ export async function likeGalleryAsset(id: string): Promise<ActionResponse & { u
     if (updateError) throw updateError
     
     revalidatePath("/acervo")
-    await redis.del("gallery_assets_all")
+    await invalidateGalleryCache()
     
     // Registrar evento na Máquina do Tempo (Radar do Coletivo)
     logAnalyticsEvent("like", id, ip)
@@ -321,7 +360,7 @@ export async function unlikeGalleryAsset(id: string, undoToken: string): Promise
     if (updateError) throw updateError
     
     revalidatePath("/acervo")
-    await redis.del("gallery_assets_all")
+    await invalidateGalleryCache()
     
     // Registrar evento na Máquina do Tempo (Radar do Coletivo)
     logAnalyticsEvent("unlike", id, ip)

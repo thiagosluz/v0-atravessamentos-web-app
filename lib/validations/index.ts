@@ -59,11 +59,26 @@ export const projectSchema = z.object({
   member_ids: z.array(z.string()).optional(),
 })
 
+// Esquema para Exposições
+export const exhibitionSchema = z.object({
+  title: z.string().trim().min(3, "Título muito curto").max(200),
+  slug: z
+    .string()
+    .trim()
+    .min(3, "Endereço (slug) muito curto")
+    .max(120)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "O endereço deve ter apenas letras minúsculas, números e hífens"),
+  description: z.string().max(10000).optional().nullable(),
+  cover_image: z.string().url("URL de capa inválida").optional().nullable().or(z.literal("")),
+  status: z.enum(["Publicado", "Rascunho"]),
+  asset_ids: z.array(z.string().uuid()).max(500),
+})
+
 // Esquema para Contato
 export const contactSchema = z.object({
-  name: z.string().min(2, "Nome é obrigatório"),
-  email: z.string().email("E-mail inválido"),
-  category: z.string().min(1, "Selecione uma categoria"),
-  subject: z.string().min(5, "Assunto deve ter pelo menos 5 caracteres"),
-  message: z.string().min(10, "A mensagem deve ter pelo menos 10 caracteres"),
+  name: z.string().trim().min(2, "Nome é obrigatório").max(120, "Nome muito longo"),
+  email: z.string().trim().email("E-mail inválido").max(254, "E-mail muito longo"),
+  category: z.string().trim().min(1, "Selecione uma categoria").max(60),
+  subject: z.string().trim().min(5, "Assunto deve ter pelo menos 5 caracteres").max(200, "Assunto muito longo"),
+  message: z.string().trim().min(10, "A mensagem deve ter pelo menos 10 caracteres").max(5000, "Mensagem muito longa (máx. 5000 caracteres)"),
 })

@@ -23,6 +23,12 @@ vi.mock('@/lib/utils/auth-guard', () => ({
 // Mock broadcast (usado no blog)
 vi.mock('@/lib/server/send-broadcast', () => ({
   sendNewsBroadcast: vi.fn().mockResolvedValue({ success: true }),
+  broadcastPostOnce: vi.fn().mockResolvedValue(undefined),
+}));
+
+// after() só existe dentro de uma requisição real; nos testes, apenas registramos a chamada
+vi.mock('next/server', () => ({
+  after: vi.fn(),
 }));
 
 describe('Server Actions - Business Logic Coverage', () => {
@@ -46,6 +52,10 @@ describe('Server Actions - Business Logic Coverage', () => {
       delete: vi.fn().mockReturnThis(),
       upsert: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      ilike: vi.fn().mockReturnThis(),
+      contains: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
       single: vi.fn().mockReturnThis(),
@@ -105,7 +115,8 @@ describe('Server Actions - Business Logic Coverage', () => {
     expect(mockSupabase.update).toHaveBeenCalled();
     expect(mockSupabase.eq).toHaveBeenCalledWith('id', '123');
 
-    // Delete
+    // Delete (consultas de lista retornam arrays)
+    mockData = [];
     const deleteResult = await deleteProject('123');
     expect(deleteResult.success).toBe(true);
     expect(mockSupabase.delete).toHaveBeenCalled();
@@ -136,9 +147,14 @@ describe('Server Actions - Business Logic Coverage', () => {
 
     // Generic Error: safeAction propaga a mensagem original
     mockError = { message: 'Unexpected' };
-    const errResult = await updateBlogPost('id', fd);
+    const errResult = await createBlogPost(fd);
     expect(errResult.success).toBe(false);
     expect(errResult.error).toBe('Unexpected');
+
+    // Update de post inexistente
+    const missingResult = await updateBlogPost('id', fd);
+    expect(missingResult.success).toBe(false);
+    expect(missingResult.error).toBe('Post não encontrado.');
   });
 
   it('Categorias e Membros: CRUD', async () => {

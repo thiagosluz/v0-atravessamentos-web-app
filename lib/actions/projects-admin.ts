@@ -7,6 +7,7 @@ import { projectSchema } from "@/lib/validations"
 import { safeAction } from "@/lib/utils/safe-action"
 import { type Project } from "@/lib/mock-data"
 import { validateImageFile, buildStoragePath } from "@/lib/server/uploads"
+import { extractStorageUrls, removeUnreferencedFiles, urlsRemovedBetween } from "@/lib/server/storage"
 
 /** Envia a capa do projeto (se houver) e devolve a URL pública. */
 async function uploadProjectCover(formData: FormData): Promise<string | null> {
@@ -97,6 +98,7 @@ export async function createProject(formData: FormData) {
 
       if (error) {
         console.error("Erro ao criar projeto:", error)
+        await removeUnreferencedFiles(supabase, [coverImageUrl])
         throw error
       }
 
@@ -128,6 +130,13 @@ export async function updateProject(id: string, formData: FormData) {
 
       const validated = projectSchema.parse(rawData)
       const supabase = createAdminClient()
+
+      const { data: current } = await supabase
+        .from("projects")
+        .select("cover_image, description")
+        .eq("id", id)
+        .single()
+
       const coverImageUrl = await uploadProjectCover(formData)
 
       const { error } = await supabase
@@ -144,8 +153,15 @@ export async function updateProject(id: string, formData: FormData) {
 
       if (error) {
         console.error("Erro ao atualizar projeto:", error)
+        await removeUnreferencedFiles(supabase, [coverImageUrl])
         throw error
       }
+
+      // Capa substituída e imagens retiradas da descrição deixam de ocupar o storage
+      await removeUnreferencedFiles(supabase, [
+        coverImageUrl ? current?.cover_image : null,
+        ...urlsRemovedBetween(current?.description, validated.description),
+      ])
 
       revalidatePath("/")
       revalidatePath("/projetos")
@@ -157,18 +173,33 @@ export async function updateProject(id: string, formData: FormData) {
   })
 }
 
+async function deleteProjects(ids: string[]) {
+  const supabase = createAdminClient()
+
+  const { data: projects } = await supabase
+    .from("projects")
+    .select("cover_image, description")
+    .in("id", ids)
+
+  const { error } = await supabase.from("projects").delete().in("id", ids)
+  if (error) throw error
+
+  await removeUnreferencedFiles(
+    supabase,
+    (projects ?? []).flatMap((p) => [p.cover_image, ...extractStorageUrls(p.description)])
+  )
+
+  revalidatePath("/")
+  revalidatePath("/projetos")
+  revalidatePath("/admin")
+  for (const id of ids) revalidatePath(`/projetos/${id}`)
+}
+
 export async function deleteProject(id: string) {
   return safeAction({
     action: async () => {
       await ensureAdmin()
-      const supabase = createAdminClient()
-      const { error } = await supabase.from("projects").delete().eq("id", id)
-
-      if (error) throw error
-
-      revalidatePath("/")
-      revalidatePath("/projetos")
-      revalidatePath("/admin")
+      await deleteProjects([id])
       return {}
     },
   })
@@ -179,15 +210,7 @@ export async function deleteProjectsBulk(ids: string[]) {
     action: async () => {
       await ensureAdmin()
       if (!ids.length) throw new Error("Nenhum ID informado para exclusão.")
-
-      const supabase = createAdminClient()
-      const { error } = await supabase.from("projects").delete().in("id", ids)
-
-      if (error) throw error
-
-      revalidatePath("/")
-      revalidatePath("/projetos")
-      revalidatePath("/admin")
+      await deleteProjects(ids)
       return { deletedCount: ids.length }
     },
   })
