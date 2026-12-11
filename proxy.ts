@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
+import { isStaffUser } from "@/lib/utils/staff"
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
@@ -26,13 +27,17 @@ export async function proxy(request: NextRequest) {
   try {
     const { data: { user } } = await supabase.auth.getUser()
 
-    // Protect /admin — redirect to login if not authenticated
-    if (!user && request.nextUrl.pathname.startsWith("/admin")) {
-      return NextResponse.redirect(new URL("/login", request.url))
+    const isStaff = isStaffUser(user)
+
+    // Protect /admin — only authenticated staff members may enter
+    if (!isStaff && request.nextUrl.pathname.startsWith("/admin")) {
+      const loginUrl = new URL("/login", request.url)
+      if (user) loginUrl.searchParams.set("erro", "sem-permissao")
+      return NextResponse.redirect(loginUrl)
     }
 
-    // If logged in and visiting /login, redirect to admin
-    if (user && request.nextUrl.pathname === "/login") {
+    // If logged in as staff and visiting /login, redirect to admin
+    if (isStaff && request.nextUrl.pathname === "/login") {
       return NextResponse.redirect(new URL("/admin", request.url))
     }
   } catch (error) {

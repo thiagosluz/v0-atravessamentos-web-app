@@ -21,6 +21,7 @@ interface NewsEmailProps {
   slug: string
   imageUrl?: string
   recipientEmail?: string
+  unsubscribeToken?: string
 }
 
 const baseUrl = process.env.NEXT_PUBLIC_APP_URL || ""
@@ -32,6 +33,7 @@ export const NewsEmail = ({
   slug = "",
   imageUrl,
   recipientEmail = "",
+  unsubscribeToken = "",
 }: NewsEmailProps) => (
   <Html>
     <Head />
@@ -74,7 +76,7 @@ export const NewsEmail = ({
           <Text style={footerText}>
             Você recebeu este e-mail porque assinou nossa newsletter.
             <br />
-            <Link href={`${baseUrl}/unsubscribe?email=${recipientEmail}`} style={link}>
+            <Link href={`${baseUrl}/unsubscribe?email=${encodeURIComponent(recipientEmail)}&token=${unsubscribeToken}`} style={link}>
               Descadastrar
             </Link>
           </Text>

@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/actions/auth"
+import { getStaffSession } from "@/lib/actions/auth"
 import { redirect } from "next/navigation"
 import { LoginForm } from "@/components/auth/login-form"
 import { Sparkles } from "lucide-react"
@@ -11,7 +11,7 @@ export const metadata = {
 
 export default async function LoginPage() {
   // If already logged in, go directly to admin
-  const user = await getSession()
+  const user = await getStaffSession()
   if (user) redirect("/admin")
 
   return (

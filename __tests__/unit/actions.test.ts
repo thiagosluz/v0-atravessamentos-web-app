@@ -21,8 +21,8 @@ vi.mock('@/lib/utils/auth-guard', () => ({
 }));
 
 // Mock broadcast (usado no blog)
-vi.mock('@/lib/actions/broadcast', () => ({
-  broadcastNews: vi.fn().mockResolvedValue({ success: true }),
+vi.mock('@/lib/server/send-broadcast', () => ({
+  sendNewsBroadcast: vi.fn().mockResolvedValue({ success: true }),
 }));
 
 describe('Server Actions - Business Logic Coverage', () => {

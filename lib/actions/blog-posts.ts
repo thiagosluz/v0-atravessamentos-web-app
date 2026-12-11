@@ -2,6 +2,8 @@
 
 import { createAdminClient } from "@/lib/supabase/admin"
 import { type BlogPost } from "@/lib/mock-data"
+import { ensureAdmin } from "@/lib/utils/auth-guard"
+import { sanitizeSearchTerm } from "@/lib/utils/search-term"
 
 function mapPost(p: any): BlogPost & { slug: string; content?: string } {
   return {
@@ -50,6 +52,7 @@ export async function getBlogPostBySlug(slug: string) {
     .from("blog_posts")
     .select("*")
     .eq("slug", slug)
+    .eq("status", "Publicado")
     .single()
 
   if (error || !data) return null
@@ -60,12 +63,13 @@ export async function getBlogPostBySlug(slug: string) {
 export async function getBlogPostSlugs() {
   const supabase = createAdminClient()
 
-  const { data } = await supabase.from("blog_posts").select("slug")
+  const { data } = await supabase.from("blog_posts").select("slug").eq("status", "Publicado")
 
   return (data ?? []).map((p) => p.slug) as string[]
 }
 
 export async function getAdminBlogPosts(page: number = 1, limit: number = 10) {
+  await ensureAdmin()
   const supabase = createAdminClient()
   const from = (page - 1) * limit
   const to = from + limit - 1
@@ -97,7 +101,8 @@ export type BlogPostsFilter = {
 export async function getPaginatedBlogPosts(filters: BlogPostsFilter = {}) {
   const supabase = createAdminClient()
 
-  const { page = 1, category, q, limit = 10 } = filters
+  const { page = 1, category, limit = 10 } = filters
+  const q = sanitizeSearchTerm(filters.q)
   const from = (page - 1) * limit
   const to = from + limit - 1
 

@@ -1,7 +1,7 @@
-import { getSession } from "@/lib/actions/auth"
+import { getStaffSession } from "@/lib/actions/auth"
 import { redirect } from "next/navigation"
 import { AdminDashboard } from "@/components/admin/admin-dashboard"
-import { getProjects } from "@/lib/actions/projects"
+import { getAdminProjects } from "@/lib/actions/projects-admin"
 import { getMembers, getAllMembers } from "@/lib/actions/members"
 import { getAdminBlogPosts } from "@/lib/actions/blog-posts"
 import { getCategories } from "@/lib/actions/categories"
@@ -17,7 +17,7 @@ export default async function AdminPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
-  const user = await getSession()
+  const user = await getStaffSession()
   if (!user) redirect("/login")
 
   const params = await searchParams
@@ -26,7 +26,7 @@ export default async function AdminPage({
   const bPage = Number(params.b_page) || 1
 
   const [projectsRes, membersRes, allMembers, blogRes, categories, settings] = await Promise.all([
-    getProjects(pPage),
+    getAdminProjects(pPage),
     getMembers(mPage),
     getAllMembers(),
     getAdminBlogPosts(bPage),

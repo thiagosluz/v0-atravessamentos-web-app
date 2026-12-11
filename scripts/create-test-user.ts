@@ -42,6 +42,7 @@ async function createTestUser() {
     email,
     password,
     email_confirm: true,
+    app_metadata: { role: 'admin' },
     user_metadata: { full_name: 'Test Admin' }
   })
 

@@ -2,6 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin"
 import { type Project } from "@/lib/mock-data"
+import { sanitizeSearchTerm } from "@/lib/utils/search-term"
 
 function mapProject(p: any): Project {
   return {
@@ -20,6 +21,7 @@ function mapProject(p: any): Project {
   }
 }
 
+/** Projetos publicados (uso público). Para o painel, use getAdminProjects em projects-admin.ts. */
 export async function getProjects(page: number = 1, limit: number = 10) {
   const supabase = createAdminClient()
   const from = (page - 1) * limit
@@ -28,6 +30,7 @@ export async function getProjects(page: number = 1, limit: number = 10) {
   const { data, error, count } = await supabase
     .from("projects")
     .select("*", { count: "exact" })
+    .eq("status", "Publicado")
     .order("updated_at", { ascending: false })
     .range(from, to)
 
@@ -49,6 +52,7 @@ export async function getProjectById(id: string) {
     .from("projects")
     .select("*")
     .eq("id", id)
+    .eq("status", "Publicado")
     .single()
 
   if (error || !data) return null
@@ -59,7 +63,7 @@ export async function getProjectById(id: string) {
 export async function getProjectIds() {
   const supabase = createAdminClient()
 
-  const { data } = await supabase.from("projects").select("id")
+  const { data } = await supabase.from("projects").select("id").eq("status", "Publicado")
 
   return (data ?? []).map((p) => p.id) as string[]
 }
@@ -80,8 +84,9 @@ export async function getFilteredProjects(opts: {
     query = query.eq("category", opts.category)
   }
 
-  if (opts.q) {
-    query = query.or(`title.ilike.%${opts.q}%,description.ilike.%${opts.q}%`)
+  const q = sanitizeSearchTerm(opts.q)
+  if (q) {
+    query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%`)
   }
 
   const { data, error } = await query

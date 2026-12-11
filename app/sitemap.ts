@@ -1,6 +1,7 @@
 import { MetadataRoute } from 'next'
 import { getProjectIds } from "@/lib/actions/projects"
 import { getBlogPostSlugs } from "@/lib/actions/blog-posts"
+import { getExhibitions } from "@/lib/actions/exhibitions"
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://coletivoatravessamentos.com.br'
@@ -10,6 +11,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '',
     '/projetos',
     '/diario',
+    '/exposicoes',
+    '/acervo',
     '/contato',
   ].map((route) => ({
     url: `${baseUrl}${route}`,
@@ -36,5 +39,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }))
 
-  return [...routes, ...projectRoutes, ...blogRoutes]
+  // Exposições publicadas
+  const exhibitions = (await getExhibitions()).filter((e: any) => e.status === 'Publicado')
+  const exhibitionRoutes = exhibitions.map((e: any) => ({
+    url: `${baseUrl}/exposicoes/${e.slug}`,
+    lastModified: e.updated_at ? new Date(e.updated_at) : new Date(),
+    changeFrequency: 'monthly' as const,
+    priority: 0.7,
+  }))
+
+  // getProjectIds e getBlogPostSlugs já retornam apenas itens publicados
+  return [...routes, ...projectRoutes, ...blogRoutes, ...exhibitionRoutes]
 }

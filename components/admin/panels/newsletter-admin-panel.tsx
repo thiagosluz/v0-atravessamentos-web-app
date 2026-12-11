@@ -5,7 +5,7 @@ import { Loader2, Users, History as HistoryIcon } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { 
   getNewsletterSubscribers, 
-  unsubscribeFromNewsletter, 
+  removeNewsletterSubscriber, 
   getBroadcastHistory 
 } from "@/lib/actions/newsletter"
 import { broadcastNews } from "@/lib/actions/broadcast"
@@ -77,7 +77,7 @@ export function NewsletterAdminPanel() {
 
   async function confirmRemove() {
     if (!subscriberToRemove) return
-    const res = await unsubscribeFromNewsletter(subscriberToRemove)
+    const res = await removeNewsletterSubscriber(subscriberToRemove)
     if (res.success) {
       toast({ title: "Assinante removido" })
       refreshSubscribers()
