@@ -7,6 +7,7 @@ import { getSiteSettings } from "./settings"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { ratelimit } from "@/lib/redis"
 import { headers } from "next/headers"
+import { escapeHtml } from "@/lib/utils/escape-html"
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -57,21 +58,28 @@ export async function sendContactMessage(formData: FormData) {
     const settings = await getSiteSettings()
     const destination = settings.contact_email || "contato@coletivoatravessamentos.com.br"
 
-    // 4. Send email via Resend
-    const { data, error } = await resend.emails.send({
+    // 4. Send email via Resend (todo texto do visitante é escapado antes de entrar no HTML)
+    const safe = {
+      name: escapeHtml(validated.name),
+      email: escapeHtml(validated.email),
+      category: escapeHtml(validated.category),
+      subject: escapeHtml(validated.subject),
+      message: escapeHtml(validated.message),
+    }
+    const { error } = await resend.emails.send({
       from: "Atravessamentos <contato@coletivoatravessamentos.com.br>", // Usar domínio verificado
       to: [destination],
-      subject: `[${validated.category}] ${validated.subject}`,
+      subject: `[${validated.category}] ${validated.subject}`.replace(/[\r\n]+/g, " "),
       replyTo: validated.email,
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #eee; border-radius: 10px; padding: 20px;">
           <h2 style="color: #588157;">Novo contato via site</h2>
-          <p><strong>Nome:</strong> ${validated.name}</p>
-          <p><strong>E-mail:</strong> ${validated.email}</p>
-          <p><strong>Categoria:</strong> ${validated.category}</p>
-          <p><strong>Assunto:</strong> ${validated.subject}</p>
+          <p><strong>Nome:</strong> ${safe.name}</p>
+          <p><strong>E-mail:</strong> ${safe.email}</p>
+          <p><strong>Categoria:</strong> ${safe.category}</p>
+          <p><strong>Assunto:</strong> ${safe.subject}</p>
           <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;" />
-          <p style="white-space: pre-wrap;">${validated.message}</p>
+          <p style="white-space: pre-wrap;">${safe.message}</p>
           <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;" />
           <footer style="font-size: 12px; color: #999;">
             Enviado via formulário de contato Atravessamentos em ${new Date().toLocaleString('pt-BR')}

@@ -3,6 +3,7 @@
 import { createAdminClient } from "@/lib/supabase/admin"
 import { revalidatePath } from "next/cache"
 import { validateImageFile, buildStoragePath } from "@/lib/server/uploads"
+import { removeUnreferencedFiles } from "@/lib/server/storage"
 import { ensureAdmin } from "@/lib/utils/auth-guard"
 import { safeAction } from "@/lib/utils/safe-action"
 
@@ -68,6 +69,7 @@ export async function createMember(formData: FormData) {
 
       if (error) {
         console.error("Erro ao criar membro:", error)
+        await removeUnreferencedFiles(supabase, [avatarUrl])
         throw error
       }
 
@@ -91,6 +93,8 @@ export async function updateMember(id: string, formData: FormData) {
 
       const updates: any = { ...data }
 
+      const { data: current } = await supabase.from("members").select("avatar").eq("id", id).single()
+
       const avatarFile = formData.get("avatar") as File | null
       if (avatarFile && avatarFile.size > 0) {
         const avatarUrl = await uploadAvatar(avatarFile)
@@ -101,7 +105,13 @@ export async function updateMember(id: string, formData: FormData) {
 
       if (error) {
         console.error("Erro ao atualizar membro:", error)
+        await removeUnreferencedFiles(supabase, [updates.avatar])
         throw error
+      }
+
+      // Foto substituída: remove a anterior do storage
+      if (updates.avatar && current?.avatar !== updates.avatar) {
+        await removeUnreferencedFiles(supabase, [current?.avatar])
       }
 
       revalidatePath("/")
@@ -112,30 +122,26 @@ export async function updateMember(id: string, formData: FormData) {
   })
 }
 
+async function deleteMembers(ids: string[]) {
+  const supabase = createAdminClient()
+
+  const { data: members } = await supabase.from("members").select("avatar").in("id", ids)
+
+  const { error } = await supabase.from("members").delete().in("id", ids)
+  if (error) throw error
+
+  await removeUnreferencedFiles(supabase, (members ?? []).map((m) => m.avatar))
+
+  revalidatePath("/")
+  revalidatePath("/admin")
+  for (const id of ids) revalidatePath(`/membros/${id}`)
+}
+
 export async function deleteMember(id: string) {
   return safeAction({
     action: async () => {
       await ensureAdmin()
-      const supabase = createAdminClient()
-
-      // Buscar o membro para obter a URL do avatar
-      const { data: member } = await supabase.from("members").select("avatar").eq("id", id).single()
-
-      // Se o membro tiver um avatar que vem do nosso storage, precisamos excluí-lo
-      if (member?.avatar && member.avatar.includes("supabase.co") && member.avatar.includes("/avatars/")) {
-        const avatarUrl = member.avatar
-        const fileName = avatarUrl.split("/").pop()
-        if (fileName) {
-          await supabase.storage.from("avatars").remove([fileName])
-        }
-      }
-
-      const { error } = await supabase.from("members").delete().eq("id", id)
-
-      if (error) throw error
-
-      revalidatePath("/")
-      revalidatePath("/admin")
+      await deleteMembers([id])
       return {}
     },
   })
@@ -146,32 +152,7 @@ export async function deleteMembersBulk(ids: string[]) {
     action: async () => {
       await ensureAdmin()
       if (!ids.length) throw new Error("Nenhum ID informado para exclusão.")
-
-      const supabase = createAdminClient()
-
-      // Buscar avatares dos membros para cleanup no storage
-      const { data: members } = await supabase
-        .from("members")
-        .select("avatar")
-        .in("id", ids)
-
-      if (members?.length) {
-        const fileNames = members
-          .filter(m => m.avatar?.includes("supabase.co") && m.avatar?.includes("/avatars/"))
-          .map(m => m.avatar.split("/").pop())
-          .filter(Boolean) as string[]
-
-        if (fileNames.length) {
-          await supabase.storage.from("avatars").remove(fileNames)
-        }
-      }
-
-      const { error } = await supabase.from("members").delete().in("id", ids)
-
-      if (error) throw error
-
-      revalidatePath("/")
-      revalidatePath("/admin")
+      await deleteMembers(ids)
       return { deletedCount: ids.length }
     },
   })

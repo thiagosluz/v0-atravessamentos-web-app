@@ -3,6 +3,7 @@
 import { createAdminClient } from "@/lib/supabase/admin"
 import { revalidatePath } from "next/cache"
 import { validateImageFile, buildStoragePath } from "@/lib/server/uploads"
+import { extractStorageUrls, removeUnreferencedFiles } from "@/lib/server/storage"
 import { ensureAdmin } from "@/lib/utils/auth-guard"
 import { siteSettingsSchema } from "@/lib/validations"
 
@@ -89,6 +90,8 @@ export async function updateSiteSettings(settings: Partial<SiteSettings>) {
     const validatedData = siteSettingsSchema.partial().parse(settings)
     const supabase = createAdminClient()
 
+    const { data: previous } = await supabase.from("site_settings").select("*").eq("id", 1).single()
+
     const { error } = await supabase
       .from("site_settings")
       .update({
@@ -101,6 +104,10 @@ export async function updateSiteSettings(settings: Partial<SiteSettings>) {
       console.error("Erro ao atualizar configurações:", error)
       return { error: "Não foi possível salvar as configurações." }
     }
+
+    // Imagens que deixaram de ser usadas nas configurações (hero, sobre, OG...) saem do storage.
+    // removeUnreferencedFiles confere a linha já atualizada, então imagens mantidas não são tocadas.
+    await removeUnreferencedFiles(supabase, extractStorageUrls(JSON.stringify(previous ?? {})))
 
     revalidatePath("/")
     revalidatePath("/admin")

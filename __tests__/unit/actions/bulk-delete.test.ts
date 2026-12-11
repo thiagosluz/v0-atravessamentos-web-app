@@ -92,11 +92,15 @@ describe('Bulk Delete Actions', () => {
 
   describe('deleteMembersBulk', () => {
     it('deve excluir membros em massa com cleanup de avatares', async () => {
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://xxx.supabase.co')
+      // Checagem de referência: nenhum outro conteúdo usa o avatar
+      mockSupabase.eq = vi.fn().mockResolvedValue({ count: 0, error: null })
+      mockSupabase.ilike = vi.fn().mockResolvedValue({ count: 0, error: null })
       // Mock para select de avatares
       mockSupabase.in = vi.fn()
         .mockResolvedValueOnce({
           data: [
-            { avatar: 'https://xxx.supabase.co/storage/avatars/abc.jpg' },
+            { avatar: 'https://xxx.supabase.co/storage/v1/object/public/avatars/abc.jpg' },
             { avatar: null },
             { avatar: 'https://external.com/photo.jpg' },
           ],
@@ -112,6 +116,7 @@ describe('Bulk Delete Actions', () => {
       // Verificar que avatares do storage foram removidos
       expect(mockSupabase.storage.from).toHaveBeenCalledWith('avatars')
       expect(mockSupabase.storage.remove).toHaveBeenCalledWith(['abc.jpg'])
+      vi.unstubAllEnvs()
     })
 
     it('deve retornar erro para lista vazia', async () => {
